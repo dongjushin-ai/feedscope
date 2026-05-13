@@ -1,21 +1,27 @@
-import sqlite3
-from pathlib import Path
+import os
+import psycopg2
+from psycopg2.extras import RealDictCursor
 
-DB_PATH = Path("data/feedscope.db")
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+
+def get_conn():
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL environment variable is not set")
+    return psycopg2.connect(DATABASE_URL, sslmode="require")
 
 
 def init_db():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn()
     cur = conn.cursor()
 
     cur.execute("""
     CREATE TABLE IF NOT EXISTS posts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id SERIAL PRIMARY KEY,
         platform TEXT,
         post_id TEXT UNIQUE,
-        created_at TEXT,
+        created_at TIMESTAMPTZ,
         author TEXT,
         content TEXT,
         url TEXT,
@@ -28,15 +34,16 @@ def init_db():
     """)
 
     conn.commit()
+    cur.close()
     conn.close()
 
 
 def insert_post(post):
-    conn = sqlite3.connect(DB_PATH)
+    conn = get_conn()
     cur = conn.cursor()
 
     cur.execute("""
-    INSERT OR IGNORE INTO posts (
+    INSERT INTO posts (
         platform,
         post_id,
         created_at,
@@ -49,7 +56,8 @@ def insert_post(post):
         aggression_score,
         extremity_score
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+    ON CONFLICT (post_id) DO NOTHING
     """, (
         post["platform"],
         post["post_id"],
@@ -65,4 +73,5 @@ def insert_post(post):
     ))
 
     conn.commit()
+    cur.close()
     conn.close()

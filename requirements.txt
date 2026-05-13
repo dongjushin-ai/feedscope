@@ -4,3 +4,4 @@ plotly
 requests
 beautifulsoup4
 schedule
+psycopg2-binary
